@@ -2,11 +2,14 @@ spring:
   application:
     name: budgeting
   datasource:
-    url: jdbc:h2:mem:testdb
+    url: jdbc:h2:mem:budgetdb
     username: sa
     password:
+  h2:
+    console:
+      enabled: true
+      path: /h2-console
   jpa:
-    database-platform: org.hibernate.dialect.H2Dialect
     hibernate:
       ddl-auto: create-drop
     show-sql: true
@@ -17,4 +20,6 @@ spring:
     ollama:
       base-url: http://localhost:11434
       chat:
-        model: llama3
+        options:
+          model: llama3.2
+          temperature: 0.2
