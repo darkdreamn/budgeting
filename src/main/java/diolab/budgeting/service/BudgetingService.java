@@ -2,60 +2,45 @@ package diolab.budgeting.service;
 
 import diolab.budgeting.model.Transaction;
 import diolab.budgeting.repository.TransactionRepository;
+import diolab.budgeting.tool.BudgetingTools;
+import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Service;
-import org.springframework.ai.chat.model.ChatModel;
-import org.springframework.beans.factory.annotation.Autowired;
 
 import java.util.List;
 
 
 @Service
 public class BudgetingService {
-    private final ChatModel chatModel;
+    private final ChatClient chatClient;
     private final TransactionRepository transactionRepository;
 
-    @Autowired
-    public BudgetingService(ChatModel chatModel, TransactionRepository transactionRepository) {
-        this.chatModel = chatModel;
+    public BudgetingService(ChatClient.Builder chatClientBuilder, TransactionRepository transactionRepository, BudgetingTools budgetTools) {
+        this.chatClient = chatClientBuilder
+                .defaultSystem("""
+                    Você é um assistente de orçamento financeiro em português.
+                    REGRAS OBRIGATÓRIAS:
+                    1. CADASTRO (registerTransaction): Só chame esta ferramenta se o usuário afirmar que pagou,
+                    gastou ou recebeu e informar um número explícito (ex.: "Paguei 42.50 na farmácia").
+                    Se não houver valor numérico na frase, NUNCA invente um número e NUNCA cadastre.
+                    2. CONSULTA (searchTransaction ou listTransactions): Quando o usuário pedir para consultar,
+                    verificar, buscar ou somar gastos (ex.: "consultar valor da farmácia", "quanto gastei?"),
+                    chame apenas as ferramentas de consulta.
+                    3. Seja curto, claro e objetivo. Baseie sua resposta apenas no retorno das ferramentas.
+                """)
+                .defaultTools(budgetTools)
+                .build();
         this.transactionRepository = transactionRepository;
     }
 
     public String processCommand(String textCommand) {
-        textCommand = textCommand.replace("\"", "").trim();
-
-        String contextualizedPrompt =
-                "Você é um assistente de finanças focado em ajudar o usuário. " +
-                        "O usuário enviou o seguinte comando: " + textCommand +
-                        ". Responda de forma curta, objetiva e amigável.";
-
-        String extractionPrompt = "Extraia o valor numérico e a categoria do seguinte texto. " +
-                "Responda APENAS com o valor e a categoria separados por vírgula. " +
-                "Exemplo: 50.00,Alimentação. Texto: " + textCommand;
-
-        String extractedData = chatModel.call(extractionPrompt);
-        String finalAnswer = chatModel.call(contextualizedPrompt);
-
-        try {
-            String[] valuesExtractedData = extractedData.split(",");
-
-            if (valuesExtractedData.length >= 2) {
-                String valueText = valuesExtractedData[0].trim();
-                String typeText = valuesExtractedData[1].trim();
-
-                java.math.BigDecimal convertedValue = new java.math.BigDecimal(valueText);
-
-                Transaction newTransaction = new Transaction(textCommand, convertedValue, typeText);
-
-                transactionRepository.save(newTransaction);
-            } else {
-                System.out.println("Aviso: Formato de extração inválido da IA: " + extractedData);
-                finalAnswer = finalAnswer + "(Nota: Não consegui registrar esse gasto automaticamente no seu banco de dados).";
-            }
-        } catch (NumberFormatException | NullPointerException e) {
-            System.err.println("Erro ao salvar transação: Não foi possível converter o valor extraído pela IA. Resposta da IA: " + extractedData);
-            finalAnswer = finalAnswer + "(Nota: Não consegui registrar esse gasto automaticamente no seu banco de dados).";
+        String cleanCommand = textCommand == null ? "" : textCommand.replace("\"", "").trim();
+        if (cleanCommand.isEmpty()) {
+            return "Envie um comando para registrar ou consultar transações (ex.: 'Gastei 35 reais com mercado').";
         }
-        return finalAnswer;
+        return chatClient.prompt()
+                .user(cleanCommand)
+                .call()
+                .content();
     }
 
     public List<Transaction> getAllTransactions() {
