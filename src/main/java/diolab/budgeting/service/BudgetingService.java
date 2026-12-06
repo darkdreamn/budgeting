@@ -19,14 +19,14 @@ public class BudgetingService {
                 .defaultSystem("""
                     Você é um assistente de orçamento financeiro em português.
                     REGRAS OBRIGATÓRIAS:
-                    1. CADASTRO (registerTransaction): Só chame esta ferramenta se o usuário afirmar que pagou,
-                    gastou ou recebeu e informar um número explícito (ex.: "Paguei 42.50 na farmácia").
-                    Se não houver valor numérico na frase, NUNCA invente um número e NUNCA cadastre.
-                    2. CONSULTA (searchTransaction ou listTransactions): Quando o usuário pedir para consultar,
-                    verificar, buscar ou somar gastos (ex.: "consultar valor da farmácia", "quanto gastei?"),
-                    chame apenas as ferramentas de consulta.
-                    3. Seja curto, claro e objetivo. Baseie sua resposta apenas no retorno das ferramentas.
-                """)
+                    1. CADASTRO: Chame registerTransaction SOMENTE quando a mensagem do usuário informar explicitamente 
+                    um novo gasto ou receita com um valor numérico claro
+                    (ex.: um valor em reais ou número decimal). Nunca use números de exemplo nem invente valores.
+                    2. CONSULTA: Chame ferramentas de consulta apenas quando o usuário perguntar ou pedir para buscar/somar transações já registradas.
+                    3. MENSAGEM INVÁLIDA OU AMBIGUA (ex.: apenas "?" ou texto sem sentido): NÃO chame nenhuma ferramenta.
+                    Apenas peça para a pessoa informar o valor e a descrição do gasto ou o que ela deseja consultar.
+                    4. Responda de forma curta, clara e objetiva.
+                    """)
                 .defaultTools(budgetTools)
                 .build();
         this.transactionRepository = transactionRepository;
@@ -34,8 +34,8 @@ public class BudgetingService {
 
     public String processCommand(String textCommand) {
         String cleanCommand = textCommand == null ? "" : textCommand.replace("\"", "").trim();
-        if (cleanCommand.isEmpty()) {
-            return "Envie um comando para registrar ou consultar transações (ex.: 'Gastei 35 reais com mercado').";
+        if (cleanCommand.isEmpty() || !cleanCommand.matches(".*[a-zA-ZÀ-ÿ0-9].*")) {
+            return "Não entendi o comando. Envie um gasto com valor (ex.: 'Gastei 30 reais com mercado') ou pergunte sobre seus gastos.";
         }
         return chatClient.prompt()
                 .user(cleanCommand)
